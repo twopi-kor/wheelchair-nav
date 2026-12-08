@@ -56,6 +56,7 @@ GAPS = ROOT / "data/entrance_gaps.json"
 ROAD_FILL_BUILDINGS = ("송도학사 F", "송도학사 G", "포스코그린빌딩")
 BUILDINGS = ROOT / "data/buildings.json"
 DORM_PREFIX = "송도학사"
+STAIR_REASON = "계단 · 보행 가능 · 휠체어 통행 불가"
 ASSIST = {"포스코그린빌딩": "진입로에 보도가 확보되지 않아 차도를 지나야 해요. 휠체어는 도움이 필요해요 (11/30 현장 확인)."}
 # 11/30 지도에 기록된 차도 구간. 주행 측정으로 채움 칸이 바뀌어도 도움 필요 표시는 유지한다.
 POSCO_ROAD_CELLS = (3924, 3925, 3926, 4020, 4224, 4324, 4423, 4522, 4621, 4720, 4814, 4815, 4816,
@@ -96,7 +97,7 @@ class Cells:
         if shape.interiors:
             node["holes"] = [[self.outdoor.latlng(p) for p in ring.coords] for ring in shape.interiors]
         if self.outdoor.stairs.covers(self.outdoor.polygon(corners).centroid):
-            node["wheelchair_blocked_reason"] = "계단 · 보행 가능 · 휠체어 통행 불가"
+            node["wheelchair_blocked_reason"] = STAIR_REASON
         return node
 
     def parent_of(self, row, column):
@@ -229,6 +230,7 @@ def add_corrected_paths(cells, nodes, links, mask):
         if entrance_id:
             entrance_targets[entrance_id] = None
         ids = correction["칸"]
+        pedestrian_only = correction.get("보행 전용", False)
         candidates = {gid: nodes.get(gid) or cells.node(gid, mask=mask) for gid in ids}
         if any(n is None or n.get("wheelchair_blocked_reason") for n in candidates.values()):
             continue
@@ -245,9 +247,12 @@ def add_corrected_paths(cells, nodes, links, mask):
                     node["source"] = "보행로 보완(미주행)"
                     nodes[gid] = node
                     added += 1
+            if pedestrian_only:
+                for gid in ids[1:]:
+                    nodes[gid]["wheelchair_blocked_reason"] = STAIR_REASON
             links.update(tuple(sorted(edge)) for edge in connections)
             if entrance_id:
-                entrance_targets[entrance_id] = ids[-1]
+                entrance_targets[entrance_id] = (ids[-1], ids[0] if pedestrian_only else ids[-1])
     return added, entrance_targets
 
 
@@ -466,9 +471,10 @@ def main() -> int:
         p = f["properties"]
         lon, lat = f["geometry"]["coordinates"][:2]
         if p["id"] in approach_targets:
-            gid = approach_targets[p["id"]]
-            if gid not in main_component:
+            approach = approach_targets[p["id"]]
+            if approach is None or approach[1] not in main_component:
                 raise ValueError(f"출입구 보완 접근로가 길망에 연결되지 않았습니다. {p['building_name']}")
+            gid, _ = approach
             connector = LineString([cells.outdoor.point(nodes[gid]["center"]), cells.outdoor.point((lat, lon))])
             if connector.relate_pattern(footway_mask, "T********"):
                 raise ValueError(f"출입구 보완 접근로가 장애물을 지납니다. {p['building_name']}")
@@ -484,7 +490,7 @@ def main() -> int:
              "ramp": p["ramp"], "door": p["door_type"], "hours": p.get("opening_hours"), "note": p.get("note"),
              "assumed": p.get("assumed") or [], "photo": p.get("photo_file"), "recorded_at": (p.get("recorded_at") or "")[:10],
              "target": gid, "target_m": round(gap, 1),
-             "outdoor_target_only": not cells.outdoor.segment_clear(end, (lat, lon)),
+             "outdoor_target_only": bool(nodes[gid].get("wheelchair_blocked_reason")) or not cells.outdoor.segment_clear(end, (lat, lon)),
              "pedestrian_outdoor_target_only": not cells.outdoor.segment_clear(end, (lat, lon), wheelchair=False),
              "outside_main_network": gid not in main_component}
         if p["building_name"] in ASSIST:

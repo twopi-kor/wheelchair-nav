@@ -340,6 +340,20 @@ def test_power_plant_door_uses_the_sidewalk_approach():
         assert neighbors[cell] == {cell - 1, cell + 1}
 
 
+def test_free_hall_a_stair_door_connects_only_for_pedestrians():
+    data = nav()
+    entrance = next(e for e in data["entrances"] if e["id"] == "eb578ea4-2c00-4d51-9fb7-91cbcb7198bf")
+    assert entrance["target"] == 13724 and entrance["target_m"] < 1
+    assert not entrance["pedestrian_outdoor_target_only"] and entrance["outdoor_target_only"]
+    stair_cells = {13724, 13725}
+    assert all(n.get("wheelchair_blocked_reason") and "comfort" not in n
+               for n in data["nodes"] if n["id"] in stair_cells)
+    assert all({a, b}.isdisjoint(stair_cells) for a, b, _ in data["edges"])
+    assert {tuple(sorted((a, b))) for a, b, _ in data["pedestrian_only_edges"] if {a, b} & stair_cells} == {
+        (13724, 13725), (13725, 13726),
+    }
+
+
 def test_slope_direction_units():
     cells = json.loads((ROOT / "data/slope_cells.json").read_text(encoding="utf-8"))
     assert set(cells["sign_by_day"].values()) <= {1, -1}
