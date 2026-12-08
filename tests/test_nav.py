@@ -73,6 +73,36 @@ def test_expanded_road_display_avoids_obstacles_and_routing_nodes():
         assert shape.intersection(outdoor.barriers).area < 0.001
 
 
+def test_jilli_ab_ramp_keeps_measured_route_without_osm_shortcut():
+    data = nav()
+    excluded = {4832, 5030, 5228, 5426}
+    nodes = {n["id"]: n for n in data["nodes"]}
+    assert excluded.isdisjoint(nodes)
+    assert excluded.isdisjoint(cell["id"] for cell in data["road_display_cells"])
+
+    ramp = [4829, 5027, 5225, 5423, 5621]
+    assert all(nodes[gid]["slope"] >= 5 and nodes[gid]["slope_n"] > 0 for gid in ramp)
+    edges = {tuple(sorted((a, b))) for a, b, _ in data["edges"]}
+    approach = [4631, *ramp, 5820]
+    assert all(tuple(sorted((a, b))) in edges for a, b in zip(approach, approach[1:]))
+
+
+def test_jilli_a_northwest_ramp_keeps_both_measured_sides():
+    data = nav()
+    excluded = {5410, 5608, 5806, 6004, 6202, 6598, 6796}
+    nodes = {n["id"]: n for n in data["nodes"]}
+    assert excluded.isdisjoint(nodes)
+    assert excluded.isdisjoint(cell["id"] for cell in data["road_display_cells"])
+
+    edges = {tuple(sorted((a, b))) for a, b, _ in data["edges"]}
+    for side in (
+        [5212, 5409, 5607, 5805, 6003, 6201, 6399, 6597, 6795, 6994],
+        [5212, 5411, 5609, 5807, 6005, 6203, 6401, 6599, 6797, 6994],
+    ):
+        assert all(nodes[gid]["slope_n"] > 0 for gid in side)
+        assert all(tuple(sorted((a, b))) in edges for a, b in zip(side, side[1:]))
+
+
 def test_field_walls_block_both_modes():
     data = nav()
     outdoor = OutdoorMap(load_campus_grid())

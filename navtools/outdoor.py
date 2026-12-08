@@ -16,6 +16,11 @@ class OutdoorMap:
         buildings = json.loads((DATA / "buildings.json").read_text(encoding="utf8"))["buildings"]
         field = json.loads((DATA / "field_corrections.json").read_text(encoding="utf8"))
         self.path_connections = field.get("보완 보행 연결", [])
+        self.unmeasured_osm_exclusions = {
+            (gid, rule["OSM 길"])
+            for rule in field.get("미측정 OSM 칸 제외", [])
+            for gid in rule["칸"]
+        }
         footprints = {b["id"]: make_valid(self.polygon([(lat, lon) for lon, lat in b["outline"]]))
                       for b in buildings if b.get("outline")}
         self.mapped_passages = []

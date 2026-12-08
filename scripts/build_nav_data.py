@@ -199,7 +199,7 @@ def sample(line, step_m=2.0):
             yield a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n
 
 
-def road_display_cells(cells, nodes, mask):
+def road_display_cells(cells, nodes, mask, excluded):
     """기존 길 옆 한 칸을 표시용으로 확장한다. 이 칸은 길망에 넣지 않는다."""
     expanded = {}
     for n in nodes.values():
@@ -210,7 +210,7 @@ def road_display_cells(cells, nodes, mask):
             if neighbor is None:
                 continue
             gid = neighbor["grid_id"]
-            if gid in nodes or gid in expanded:
+            if gid in nodes or gid in expanded or gid in excluded:
                 continue
             cell = cells.node(gid, mask=mask)
             if cell is None:
@@ -410,6 +410,14 @@ def main() -> int:
     footway_mask = union_all([cells.outdoor.clip_mask, cells.outdoor.stairs.buffer(0.002), carriageways.buffer(0.002)])
     walkway_links, osm_ways = add_footways(cells, nodes, roads["elements"], bounds, footway_mask)
     corrected_cells, approach_targets = add_corrected_paths(cells, nodes, walkway_links, footway_mask)
+    # 경사로 옆 미측정 OSM 칸을 지름길로 쓰지 않게 한다. 새 실측이 있으면 그 칸을 사용한다.
+    excluded_osm = {
+        gid for gid, way in cells.outdoor.unmeasured_osm_exclusions
+        if gid in nodes and nodes[gid].get("osm_way") == way and nodes[gid].get("slope") is None
+    }
+    for gid in excluded_osm:
+        del nodes[gid]
+    existing.difference_update(excluded_osm)
 
     for n in nodes.values():
         if "comfort" not in n and n.get("surface") in surface_comfort:
@@ -488,7 +496,7 @@ def main() -> int:
     gaps.sort(key=lambda g: -g["target_m"])
 
     fill_missing_comfort(nodes, edges)
-    display = road_display_cells(cells, nodes, footway_mask)
+    display = road_display_cells(cells, nodes, footway_mask, excluded_osm)
     crossings = []
     for way, line in crossing_lines(cells.grid, roads["elements"], bounds).items():
         crossing = line.intersection(openings.get(way, bounds))
