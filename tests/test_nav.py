@@ -273,6 +273,8 @@ def test_campus_footways_repair_gaps_and_preserve_crossings():
         assert network_distances(start, adj, max_m).get(end, math.inf) < max_m
     for start, end, max_m in ((18315, 18318, 17), (10495, 10891, 12), (4221, 4222, 2), (904, 1101, 8)):
         assert network_distances(start, adj, max_m).get(end, math.inf) < max_m
+    assert 7 < adj[15701][15899] < 8
+    assert network_distances(7194, adj, 280).get(16490, math.inf) < 280
     for way, a, b in ((1098140150, 18316, 18317), (1095783149, 904, 1101)):
         segment = LineString([outdoor.point(nodes[i]["center"]) for i in (a, b)])
         assert segment.intersection(openings[way]).length > 1
